@@ -1,16 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { DarkModeToggle } from './DarkModeToggle';
+import DarkModeToggle from './DarkModeToggle';
+import PWAInstall from './PWAInstall';
 
 /**
  * A highly accessible dashboard for patients with low tech literacy.
  * Focuses on high contrast, large text, and clear visual cues.
  */
-export function PatientDashboard({ patient, onToggle, reminders, setReminders }) {
+export function PatientDashboard({ patient, onToggle, reminders, setReminders, onLogout }) {
+  const [confirmModal, setConfirmModal] = useState(null);
   const meds = patient.medications;
   const settings = patient.settings || { showPillImages: true, enableOverdueAlerts: true, simpleMode: false };
 
   const toggleMedication = (id) => {
-    onToggle(patient.id, id);
+    const med = meds.find(m => m.id === id);
+    if (!med) return;
+    
+    setConfirmModal({
+      title: med.isTaken ? 'Undo Action' : 'Confirm Action',
+      message: med.isTaken ? `Are you sure you want to undo taking ${med.name}?` : `Mark ${med.name} as taken?`,
+      onConfirm: () => {
+        onToggle(patient.id, id);
+        setConfirmModal(null);
+      }
+    });
   };
 
   const parseTime = (timeStr) => {
@@ -43,20 +55,32 @@ export function PatientDashboard({ patient, onToggle, reminders, setReminders })
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-12">
       <div className="flex justify-between items-center mb-12">
-        <DarkModeToggle />
+        <div className="flex items-center gap-4">
+          <PWAInstall />
+          <DarkModeToggle />
+        </div>
         <button
-          onClick={onLogout}
+          onClick={() => {
+            setConfirmModal({
+              title: 'Sign Out',
+              message: 'Are you sure you want to sign out?',
+              onConfirm: () => {
+                setConfirmModal(null);
+                onLogout();
+              }
+            });
+          }}
           className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold py-3 px-6 rounded-2xl hover:bg-slate-200 dark:hover:bg-slate-700 transition"
         >
           Sign Out
         </button>
       </div>
 
-      <div className="text-center">
-        <h2 className="text-6xl font-black text-slate-950 dark:text-white tracking-tight mb-2">
+      <div className="text-center px-2">
+        <h2 className="text-4xl sm:text-6xl font-black text-slate-950 dark:text-white tracking-tight mb-2">
           Hello, {patient.name}
         </h2>
-        <p className="text-3xl font-bold text-slate-600 dark:text-slate-400">
+        <p className="text-xl sm:text-3xl font-bold text-slate-600 dark:text-slate-400">
           Your medications for today
         </p>
       </div>
@@ -107,14 +131,14 @@ export function PatientDashboard({ patient, onToggle, reminders, setReminders })
                    {getFallbackIcon(nextMed.time).icon}
                 </div>
             )}
-            <h3 className="text-7xl font-black text-slate-950">
+            <h3 className="text-4xl sm:text-7xl font-black text-slate-950 dark:text-white">
               {nextMed.name}
             </h3>
-            <div className="flex items-center justify-center gap-3 text-4xl font-bold text-slate-600 dark:text-slate-400">
-              <span className="text-5xl">⏰</span>
+            <div className="flex items-center justify-center gap-3 text-2xl sm:text-4xl font-bold text-slate-600 dark:text-slate-400">
+              <span className="text-3xl sm:text-5xl">⏰</span>
               <span>At {nextMed.time}</span>
             </div>
-            <p className="text-2xl text-slate-400 dark:text-slate-500 font-medium pt-2">
+            <p className="text-lg sm:text-2xl text-slate-400 dark:text-slate-500 font-medium pt-2">
               {nextMed.pill_description}
             </p>
             {nextMed.special_instructions && (
@@ -126,10 +150,10 @@ export function PatientDashboard({ patient, onToggle, reminders, setReminders })
 
           <button 
             onClick={() => toggleMedication(nextMed.id)}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-5xl font-black py-12 px-6 rounded-4xl shadow-2xl transition-all active:scale-95 flex flex-col items-center justify-center gap-4 border-b-12 border-emerald-900"
+            className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-3xl sm:text-5xl font-black py-8 sm:py-12 px-6 rounded-3xl sm:rounded-4xl shadow-2xl transition-all active:scale-95 flex flex-col items-center justify-center gap-2 sm:gap-4 border-b-8 sm:border-b-12 border-emerald-900"
           >
             <span>I HAVE TAKEN THIS</span>
-            <span className="text-6xl text-white">✓</span>
+            <span className="text-4xl sm:text-6xl text-white">✓</span>
           </button>
         </div>
       ) : (
@@ -178,14 +202,14 @@ export function PatientDashboard({ patient, onToggle, reminders, setReminders })
                   </div>
                 )}
               
-                <div className="flex-1">
-                  <div className="flex justify-between items-center pr-4">
-                    <h5 className={`text-4xl font-black ${med.isTaken ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-950'}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center pr-2 sm:pr-4">
+                    <h5 className={`text-2xl sm:text-4xl font-black truncate ${med.isTaken ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-950'}`}>
                       {med.name}
                     </h5>
-                    <span className="text-3xl font-black text-slate-700 dark:text-slate-300">{med.time}</span>
+                    <span className="text-xl sm:text-3xl font-black text-slate-700 dark:text-slate-300">{med.time}</span>
                   </div>
-                  <p className="text-2xl font-bold text-slate-500 dark:text-slate-400 mt-1">{med.pill_description}</p>
+                  <p className="text-lg sm:text-2xl font-bold text-slate-500 dark:text-slate-400 mt-1 truncate">{med.pill_description}</p>
                   {med.special_instructions && (
                     <p className="text-xl font-bold text-indigo-500 mt-2 flex items-center gap-2">
                        ℹ️ {med.special_instructions}
@@ -197,6 +221,34 @@ export function PatientDashboard({ patient, onToggle, reminders, setReminders })
           })}
         </div>
       </div>
+      )}
+
+      {/* Global Confirmation Modal */}
+      {confirmModal && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-800/95 dark:backdrop-blur-md p-8 rounded-3xl shadow-2xl w-full max-w-md animate-in zoom-in-95 duration-200">
+            <h3 className="text-2xl font-black text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+              <span className="text-indigo-500">🛡️</span> {confirmModal.title}
+            </h3>
+            <p className="text-slate-600 dark:text-slate-400 font-medium text-lg leading-relaxed mb-8">
+              {confirmModal.message}
+            </p>
+            <div className="flex gap-4 border-t border-slate-100 dark:border-slate-700/50 pt-6">
+              <button 
+                onClick={() => setConfirmModal(null)}
+                className="flex-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold py-3 px-6 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={confirmModal.onConfirm}
+                className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all hover:-translate-y-0.5"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

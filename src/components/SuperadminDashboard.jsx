@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { DarkModeToggle } from './DarkModeToggle';
+import React, { useState, useEffect } from 'react';
+import DarkModeToggle from './DarkModeToggle';
+import PWAInstall from './PWAInstall';
 
 const CustomSelect = ({ value, onChange, options, placeholder = "Select..." }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -51,7 +52,7 @@ const defaultFeaturesByRole = (role) => {
   return { dashboard: true, addMedication: false, manageUsers: false, globalReminders: false };
 };
 
-export function SuperadminDashboard({ currentUser, patients, onAddMedication, onToggleMedication, actionLog, onUpdateSettings, onLogout, reminders, setReminders }) {
+export function SuperadminDashboard({ currentUser, patients, onAddMedication, onToggleMedication, actionLog, addLog, onUpdateSettings, onLogout, reminders, setReminders }) {
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem('kintime_superadmin_tab') || 'dashboard';
   });
@@ -73,6 +74,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
   const [showAddUserForm, setShowAddUserForm] = useState(false);
   const [permissionsModalUser, setPermissionsModalUser] = useState(null);
   const [isEditingUser, setIsEditingUser] = useState(false);
+  const [userDetailUser, setUserDetailUser] = useState(null);
 
   const [confirmModal, setConfirmModal] = useState(null); // { title: string, message: string, onConfirm: function }
 
@@ -96,14 +98,31 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
       onConfirm: () => {
         if (isEditingUser) {
           setUsersList(usersList.map(u => u.id === newUser.id ? { ...newUser, features: u.features } : u));
+          addLog(`Updated user: ${newUser.name}`, 'users');
         } else {
           setUsersList([...usersList, { ...newUser, id: `u-${Date.now()}`, features: defaultFeaturesByRole(newUser.role) }]);
+          addLog(`Created new user: ${newUser.name} (${newUser.role})`, 'users');
         }
         setNewUser({ name: '', email: '', phone: '', role: 'Patient', password: '' });
         setPasswordEdited(false);
         setIsEditingUser(false);
         setConfirmModal(null);
         setShowAddUserForm(false);
+      }
+    });
+  };
+
+  const handleDeleteUser = (userId) => {
+    const user = usersList.find(u => u.id === userId);
+    if (!user) return;
+
+    setConfirmModal({
+      title: 'Delete User',
+      message: `Are you sure you want to permanently delete ${user.name}? This action cannot be undone.`,
+      onConfirm: () => {
+        setUsersList(usersList.filter(u => u.id !== userId));
+        addLog(`Deleted user: ${user.name}`, 'users');
+        setConfirmModal(null);
       }
     });
   };
@@ -121,6 +140,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
       message: `Send this reminder to ${u ? u.name : 'User'}?`,
       onConfirm: () => {
         setReminders([...(reminders || []), { id: Date.now(), userId: newReminder.userId, text: newReminder.text }]);
+        addLog(`Sent reminder to ${u ? u.name : 'User'}: "${newReminder.text.slice(0, 20)}..."`, 'reminders');
         setNewReminder({ ...newReminder, text: '' });
         setConfirmModal(null);
       }
@@ -193,13 +213,13 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                     {patient.name[0]}
                   </div>
                   <div>
-                    <h3 className="text-2xl font-bold text-slate-900 dark:text-white">{patient.name}</h3>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm font-bold uppercase tracking-wider mt-1">Daily Adherence</p>
+                    <h3 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">{patient.name}</h3>
+                    <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-bold uppercase tracking-wider mt-1 hidden sm:block">Daily Adherence</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-4">
                   <div className="text-right">
-                    <span className="text-4xl font-black text-indigo-600 tracking-tight">{takenCount}<span className="text-2xl text-slate-400 dark:text-slate-500">/{totalCount}</span></span>
+                    <span className="text-3xl sm:text-4xl font-black text-indigo-600 tracking-tight">{takenCount}<span className="text-xl sm:text-2xl text-slate-400 dark:text-slate-500">/{totalCount}</span></span>
                     <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-1">Meds Taken</p>
                   </div>
                 </div>
@@ -230,7 +250,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                     <div className="flex items-center gap-4">
                       <span className={`h-3 w-3 rounded-full shrink-0 shadow-sm ${med.isTaken ? 'bg-emerald-500' : 'bg-amber-400 animate-pulse'}`} />
                       <div className="flex flex-col">
-                        <span className={`text-xl font-bold ${med.isTaken ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-800 dark:text-slate-100'}`}>
+                        <span className={`text-lg sm:text-xl font-bold ${med.isTaken ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-800 dark:text-slate-100'}`}>
                           {med.name}
                         </span>
                         {med.pills_remaining !== undefined && (
@@ -241,13 +261,20 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                       </div>
                     </div>
                     <button 
-                      onClick={() => onToggleMedication(patient.id, med.id)}
-                      className={`text-sm font-bold tracking-wide px-4 py-2 rounded-xl transition-all shadow-sm ${
-                        med.isTaken 
-                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-300' 
-                          : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-600 hover:text-white'
-                      }`}
-                    >
+                        onClick={() => {
+                          const medId = med.id;
+                          const patientId = patient.id;
+                          setConfirmModal({
+                            title: med.isTaken ? 'Undo Medication' : 'Mark as Taken',
+                            message: med.isTaken ? `Are you sure you want to undo ${med.name}?` : `Mark ${med.name} as taken for ${patient.name}?`,
+                            onConfirm: () => {
+                              onToggleMedication(patientId, medId);
+                              setConfirmModal(null);
+                            }
+                          });
+                        }}
+                        className={`py-2 px-5 rounded-xl font-bold transition-all ${med.isTaken ? 'bg-slate-100 text-slate-400 hover:bg-slate-200 shadow-sm shadow-slate-200 dark:shadow-none' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-200 dark:shadow-none'}`}
+                      >
                       {med.isTaken ? 'Undo' : 'Mark Taken'}
                     </button>
                   </div>
@@ -276,7 +303,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
             </div>
             
             <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xl">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-base sm:text-xl">
                 
                 <div className="space-y-3">
                   <label className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">👤 Patient</label>
@@ -397,35 +424,33 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
           <table className="w-full text-left font-medium border-collapse">
             <thead>
               <tr className="text-slate-500 dark:text-slate-400 text-sm uppercase tracking-wider border-b border-slate-100 dark:border-slate-700/50">
-                <th className="p-4 pl-8 font-bold">Name</th>
-                <th className="p-4 font-bold">Email</th>
-                <th className="p-4 font-bold">Phone</th>
-                <th className="p-4 font-bold">Role</th>
-                <th className="p-4 font-bold text-center">Action</th>
+                <th className="p-4 pl-8 font-bold text-[10px] sm:text-sm">Name</th>
+                <th className="p-4 font-bold text-[10px] sm:text-sm hidden md:table-cell">Email</th>
+                <th className="p-4 font-bold text-[10px] sm:text-sm hidden lg:table-cell">Phone</th>
+                <th className="p-4 font-bold text-[10px] sm:text-sm">Role</th>
+                <th className="p-4 font-bold text-center text-[10px] sm:text-sm">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
               {usersList.map((user) => (
-                <tr 
+                  <tr 
                   key={user.id} 
-                  className="hover:bg-slate-50 dark:hover:bg-slate-700/50 dark:bg-slate-900 transition-colors cursor-pointer"
+                  className="hover:bg-slate-50 dark:hover:bg-slate-700/50 dark:bg-slate-800/80 transition-colors cursor-pointer"
                   onClick={() => { 
-                    setNewUser({ ...user }); 
-                    setIsEditingUser(true); 
-                    setShowAddUserForm(true); 
+                    setUserDetailUser({ ...user }); 
                   }}
                 >
-                  <td className="p-4 pl-8 text-slate-900 dark:text-white font-bold flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs">{user.name[0]}</span>
-                    {user.name}
+                  <td className="p-4 pl-8 text-slate-900 dark:text-white font-bold flex items-center gap-2 sm:gap-3 text-sm sm:text-base">
+                    <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-indigo-50 dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-[10px] sm:text-xs font-black shrink-0">{user.name[0]}</span>
+                    <span className="truncate max-w-[80px] sm:max-w-none">{user.name}</span>
                   </td>
-                  <td className="p-4 text-slate-600 dark:text-slate-400">{user.email}</td>
-                  <td className="p-4 text-slate-600 dark:text-slate-400">{user.phone || 'N/A'}</td>
+                  <td className="p-4 text-slate-600 dark:text-slate-400 font-medium text-sm hidden md:table-cell">{user.email}</td>
+                  <td className="p-4 text-slate-600 dark:text-slate-400 font-medium text-sm hidden lg:table-cell">{user.phone || 'N/A'}</td>
                   <td className="p-4">
-                    <span className={`px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-lg ${
+                    <span className={`px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-xs font-bold uppercase tracking-wider rounded-lg ${
                       user.role === 'Superadmin' ? 'bg-indigo-100 text-indigo-700' :
                       user.role === 'Caregiver' ? 'bg-emerald-100 text-emerald-700' :
-                      'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400'
+                      'bg-slate-100 dark:bg-indigo-500/10 text-slate-600 dark:text-indigo-300'
                     }`}>
                       {user.role}
                     </span>
@@ -439,20 +464,34 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                           setIsEditingUser(true); 
                           setShowAddUserForm(true); 
                         }} 
-                        className="p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:bg-slate-800/80 hover:text-indigo-600 rounded-lg transition-colors" 
+                        className="p-2.5 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-600" 
                         title="Edit User"
                       >
-                        ✏️
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                       </button>
                       <button 
                         onClick={(e) => { 
                           e.stopPropagation(); 
                           setPermissionsModalUser({...user}); 
                         }} 
-                        className="bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 hover:text-indigo-700 text-xs font-bold px-3 py-2 rounded-lg transition-colors"
+                        className="bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 text-[10px] sm:text-xs font-bold px-2 py-1.5 sm:px-4 sm:py-2 rounded-xl transition-all flex items-center gap-1 sm:gap-2"
                       >
-                        ⚙️ Features
+                        <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                        <span className="hidden sm:inline">Features</span>
+                        <span className="sm:hidden">Set</span>
                       </button>
+                        {user.role !== 'Superadmin' && (
+                          <button 
+                            onClick={(e) => { 
+                              e.stopPropagation(); 
+                              handleDeleteUser(user.id);
+                            }} 
+                            className="p-2.5 text-slate-400 dark:text-slate-500 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-all border border-transparent hover:border-red-100 dark:hover:border-red-900/50" 
+                            title="Delete User"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                          </button>
+                        )}
                     </div>
                   </td>
                 </tr>
@@ -510,6 +549,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                     message: `Save updated feature permissions for ${permissionsModalUser.name}?`,
                     onConfirm: () => {
                       setUsersList(usersList.map(u => u.id === permissionsModalUser.id ? permissionsModalUser : u));
+                      addLog(`Updated feature permissions for ${permissionsModalUser.name}`);
                       setPermissionsModalUser(null);
                       setConfirmModal(null);
                     }
@@ -545,7 +585,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
             </div>
             
             <form onSubmit={handleCreateUser} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xl">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-base sm:text-xl">
                 <div className="space-y-3">
                   <label className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">Name</label>
                   <input 
@@ -605,6 +645,101 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
                 <button type="submit" className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-black py-4 px-12 rounded-2xl transition-all shadow-xl shadow-indigo-200 dark:shadow-none text-xl hover:-translate-y-1">SAVE USER</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* User Detail Modal */}
+      {userDetailUser && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-md z-50 flex items-center justify-center p-4 transition-all">
+          <div className="bg-white dark:bg-slate-800/95 dark:backdrop-blur-md p-0 rounded-4xl shadow-2xl w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="bg-linear-to-br from-indigo-600 to-indigo-800 p-8 text-white relative">
+              <button 
+                onClick={() => setUserDetailUser(null)} 
+                className="absolute top-6 right-6 h-10 w-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors text-xl font-bold"
+              >
+                ✕
+              </button>
+              <div className="flex items-center gap-6 mt-4">
+                <div className="h-24 w-24 rounded-3xl bg-white/20 backdrop-blur-md flex items-center justify-center text-4xl font-black border border-white/30 shadow-2xl">
+                  {userDetailUser.name[0]}
+                </div>
+                <div>
+                  <h3 className="text-3xl font-black tracking-tight">{userDetailUser.name}</h3>
+                  <div className="flex items-center gap-2 mt-2">
+                     <span className="px-3 py-0.5 bg-white/20 rounded-md text-xs font-black uppercase tracking-widest">{userDetailUser.role}</span>
+                     <span className="text-white/60 text-sm font-bold">Member since 2026</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div className="p-4 sm:p-10 space-y-8">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
+                <div className="space-y-1">
+                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Email Address</p>
+                  <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{userDetailUser.email}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Phone Number</p>
+                  <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{userDetailUser.phone || 'Not provided'}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Account Type</p>
+                  <p className="text-lg font-bold text-slate-900 dark:text-white">{userDetailUser.role}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Unique ID</p>
+                  <p className="text-lg font-bold text-indigo-500 font-mono">{userDetailUser.id}</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Active Permissions</p>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(userDetailUser.features || {}).map(([key, value]) => value && (
+                    <span key={key} className="px-4 py-2 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 rounded-xl text-sm font-bold border border-slate-100 dark:border-slate-700/50 flex items-center gap-2">
+                      <span className="text-green-500 text-lg">✓</span> {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                    </span>
+                  ))}
+                  {(!userDetailUser.features || !Object.values(userDetailUser.features).some(v => v)) && (
+                    <p className="text-sm font-bold text-slate-400 italic">No features enabled.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-8 border-t border-slate-100 dark:border-slate-700/50 flex gap-4">
+                <button 
+                  onClick={() => {
+                    setNewUser({ ...userDetailUser });
+                    setIsEditingUser(true);
+                    setShowAddUserForm(true);
+                    setUserDetailUser(null);
+                  }}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-black py-4 rounded-2xl transition-all shadow-lg hover:-translate-y-1"
+                >
+                  Edit Profile
+                </button>
+                {userDetailUser.role !== 'Superadmin' ? (
+                  <button 
+                    onClick={() => {
+                      const idToDelete = userDetailUser.id;
+                      handleDeleteUser(idToDelete);
+                      setUserDetailUser(null);
+                    }}
+                    className="flex-1 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 text-red-600 dark:text-red-400 font-black py-4 rounded-2xl transition-all border border-red-100 dark:border-red-900/50"
+                  >
+                    Delete User
+                  </button>
+                ) : (
+                  <button 
+                    onClick={() => setUserDetailUser(null)}
+                    className="flex-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-100 font-black py-4 rounded-2xl transition-all"
+                  >
+                    Close Detail
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -684,9 +819,18 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
         ) : (
           <ul className="space-y-3">
             {actionLog.map((log, i) => (
-              <li key={log.id || i} className="text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 p-4 rounded-xl text-xl flex items-center gap-3 border border-slate-100 dark:border-slate-700/50 font-medium">
-                <span className="w-3 h-3 bg-indigo-500 rounded-full shadow-sm"></span>
-                {log.text}
+              <li 
+                key={log.id || i} 
+                onClick={() => log.targetTab && setActiveTab(log.targetTab)}
+                className="text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 p-4 rounded-xl text-base sm:text-xl flex items-center gap-3 border border-slate-100 dark:border-slate-700/50 font-medium hover:bg-white dark:hover:bg-slate-800 hover:border-indigo-200 dark:hover:border-indigo-900/50 hover:shadow-md transition-all cursor-pointer group"
+              >
+                <span className="w-2 h-2 sm:w-3 sm:h-3 bg-indigo-500 rounded-full shadow-sm shrink-0 group-hover:scale-125 transition-transform"></span>
+                <span className="leading-tight flex-1">{log.text}</span>
+                {log.targetTab && (
+                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-indigo-500 bg-indigo-50 dark:bg-indigo-500/10 px-2 py-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity">
+                    Go to {log.targetTab} →
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -754,7 +898,16 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
 
         <div className="pt-6 border-t border-slate-200 dark:border-slate-800 mt-auto">
           <button 
-            onClick={onLogout}
+            onClick={() => {
+              setConfirmModal({
+                title: 'Sign Out',
+                message: 'Are you sure you want to sign out of KinTime?',
+                onConfirm: () => {
+                  setConfirmModal(null);
+                  onLogout();
+                }
+              });
+            }}
             className="w-full text-left px-4 py-3.5 rounded-2xl font-bold flex items-center gap-4 text-slate-600 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-slate-800/80 hover:text-red-600 dark:hover:text-red-400 transition-all text-[1.05rem] group border border-transparent"
           >
             <svg className="w-5 h-5 text-slate-400 dark:text-slate-500 group-hover:text-red-500 dark:group-hover:text-red-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
@@ -772,6 +925,7 @@ export function SuperadminDashboard({ currentUser, patients, onAddMedication, on
             {activeTab.replace('-', ' ')}
           </h2>
           <div className="flex items-center gap-5 ml-auto">
+            <PWAInstall />
             <DarkModeToggle />
             <div className="text-right hidden sm:block">
               <p className="text-lg font-bold text-slate-800 dark:text-slate-100 tracking-tight">{currentUser?.name || 'Admin'}</p>
