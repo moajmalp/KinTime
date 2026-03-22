@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export function DarkModeToggle() {
+export default function DarkModeToggle() {
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('kintime_theme') || 'light';
   });

@@ -10,8 +10,20 @@ function App() {
     const saved = localStorage.getItem('kintime_user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [actionLog, setActionLog] = useState([]);
+  const [actionLog, setActionLog] = useState(() => {
+    const saved = localStorage.getItem('kintime_log');
+    return saved ? JSON.parse(saved) : [];
+  });
   const [reminders, setReminders] = useState([]);
+
+  useEffect(() => {
+    localStorage.setItem('kintime_log', JSON.stringify(actionLog));
+  }, [actionLog]);
+
+  const addLog = (text, targetTab = 'applog') => {
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setActionLog(prev => [{ text: `${text} at ${timeStr}`, id: Date.now(), targetTab }, ...prev].slice(0, 20));
+  };
 
   useEffect(() => {
     if (currentUser) {
@@ -42,8 +54,9 @@ function App() {
       });
 
       if (taking && medName) {
-        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        setActionLog(log => [{ text: `${p.name} marked ${medName} as taken at ${timeStr}`, id: Date.now() }, ...log].slice(0, 5));
+        addLog(`${p.name} marked ${medName} as taken`, 'dashboard');
+      } else if (!taking && medName) {
+        addLog(`${p.name} un-marked ${medName}`, 'dashboard');
       }
 
       return { ...p, medications: newMeds };
@@ -51,14 +64,19 @@ function App() {
   };
 
   const updateSettings = (patientId, newSettings) => {
-    setPatients(prev => prev.map(p => 
-      p.id === patientId ? { ...p, settings: newSettings } : p
-    ));
+    setPatients(prev => prev.map(p => {
+      if (p.id === patientId) {
+        addLog(`Updated settings for ${p.name}`, 'dashboard');
+        return { ...p, settings: newSettings };
+      }
+      return p;
+    }));
   };
 
   const addMedication = (patientId, newMed) => {
     setPatients(prev => prev.map(p => {
       if (p.id !== patientId) return p;
+      addLog(`Added new medication: ${newMed.name} to ${p.name}`, 'dashboard');
       return {
         ...p,
         medications: [...p.medications, { ...newMed, id: `m-${Date.now()}`, isTaken: false, pills_remaining: newMed.pills_remaining || 30 }]
@@ -91,10 +109,14 @@ function App() {
         onAddMedication={addMedication} 
         onToggleMedication={toggleMedication}
         actionLog={actionLog}
+        addLog={addLog}
         reminders={reminders}
         setReminders={setReminders}
         onUpdateSettings={updateSettings}
-        onLogout={() => setCurrentUser(null)}
+        onLogout={() => {
+          addLog(`${currentUser.name} signed out`);
+          setCurrentUser(null);
+        }}
       />
     );
   }
@@ -123,7 +145,13 @@ function App() {
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-10">
-        <PatientDashboard patient={activeUser} onToggle={toggleMedication} reminders={reminders} setReminders={setReminders} />
+        <PatientDashboard 
+          patient={activeUser} 
+          onToggle={toggleMedication} 
+          reminders={reminders} 
+          setReminders={setReminders} 
+          onLogout={() => setCurrentUser(null)}
+        />
       </main>
 
       <footer className="py-10 text-center text-slate-400 text-sm">
